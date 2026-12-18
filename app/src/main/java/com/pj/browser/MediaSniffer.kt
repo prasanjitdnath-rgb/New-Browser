@@ -257,6 +257,7 @@ object Scripts {
       window.addEventListener('pageshow',function(e){ if(e.persisted&&emb.hidden) apply(false); });
       var report=function(v,moving){
         if(!v||v.videoWidth<2) return;
+        try{ if(v.closest&&v.closest('.ad-showing,.ad-interrupting,.ima-ad-container,.vjs-ad-playing,.jw-flag-ads,[data-ad-playing="true"]')) return; }catch(ex){}
         var r=v.getBoundingClientRect(); if(r.width<180||r.height<100) return;
         emb.v=v;
         up2({o:{x:r.left,y:r.top,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight},

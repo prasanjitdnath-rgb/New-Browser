@@ -40,7 +40,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -82,7 +84,12 @@ class InPagePlayer(
 ) {
     private val dp = act.resources.displayMetrics.density
     private fun px(v: Int) = (v * dp).toInt()
-    private val accent = 0xFFFFA03A.toInt()
+    private val accent = 0xFF0B74E5.toInt()
+    private var resizeIdx = 0
+    private val resizeModes = intArrayOf(
+        AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_FILL, AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    )
+    private val resizeNames = arrayOf("Fit", "Stretch", "Crop")
 
     private val frame = FrameLayout(act).apply { setBackgroundColor(Color.BLACK) }
     private val view = PlayerView(act)
@@ -93,6 +100,7 @@ class InPagePlayer(
     private val controls = FrameLayout(act)
     private lateinit var topBar: LinearLayout
     private lateinit var btnBack: ImageButton
+    private lateinit var btnClose: ImageButton
     private lateinit var titleView: TextView
     private lateinit var clockView: TextView
     private lateinit var btnMore: ImageButton
@@ -248,11 +256,17 @@ class InPagePlayer(
             try { Uri.parse(referer).let { if (it.scheme != null && it.host != null) headers["Origin"] = it.scheme + "://" + it.authority } } catch (_: Exception) {}
         }
         try { CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() }?.let { headers["Cookie"] = it } } catch (_: Exception) {}
-        val client = Http.base.newBuilder().dns(DnsManager.okDns).build()
+        val client = Http.base.newBuilder().dns(DnsManager.okDns).followRedirects(true).followSslRedirects(true).build()
         val ok = OkHttpDataSource.Factory(client).setDefaultRequestProperties(headers).setUserAgent(tab.webView.settings.userAgentString)
-        sourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(act, ok))
+        val upstream: DataSource.Factory = DefaultDataSource.Factory(act, ok)
+        val isHls = url.substringBefore('?').lowercase().endsWith(".m3u8") || url.contains(".m3u8", true)
+        val cache = if (url.startsWith("http") && !isHls) PlayerCache.get(act) else null
+        val dsFactory: DataSource.Factory = if (cache != null)
+            CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(upstream).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        else upstream
+        sourceFactory = DefaultMediaSourceFactory(dsFactory)
         mediaItem = MediaItem.Builder().setUri(url).apply {
-            if (url.substringBefore('?').lowercase().endsWith(".m3u8") || url.contains(".m3u8", true)) setMimeType(MimeTypes.APPLICATION_M3U8)
+            if (isHls) setMimeType(MimeTypes.APPLICATION_M3U8)
         }.build()
         val p = buildPlayer(false)
         if (startMs > 3000) p.setMediaItem(mediaItem, startMs) else p.setMediaItem(mediaItem)
@@ -316,17 +330,17 @@ class InPagePlayer(
             setPadding(px(6), px(6), px(6), px(14))
         }
         btnBack = icon(R.drawable.ic_arrow_back, "Back", 44, 11) { exitFull() }
+        btnClose = icon(R.drawable.ic_close, "Use website player", 38, 9) { close(true, byUser = true) }
         titleView = TextView(act).apply {
             text = tab.title
-            setTextColor(Color.WHITE); textSize = 17f; maxLines = 1
+            setTextColor(Color.WHITE); textSize = 15f; maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(px(6), 0, px(8), 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        clockView = TextView(act).apply { setTextColor(Color.WHITE); textSize = 14f; setPadding(px(6), 0, px(6), 0) }
+        clockView = TextView(act).apply { setTextColor(Color.WHITE); textSize = 13f; setPadding(px(6), 0, px(6), 0) }
         btnMore = icon(R.drawable.ic_more_vert, "More", 44, 10) { showMoreMenu(it) }
-        val spacer = View(act).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) }
-        topBar.addView(btnBack); topBar.addView(titleView); topBar.addView(spacer); topBar.addView(clockView); topBar.addView(btnMore)
+        topBar.addView(btnBack); topBar.addView(titleView); topBar.addView(clockView); topBar.addView(btnMore); topBar.addView(btnClose)
         controls.addView(topBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
         // ---- left: lock
@@ -410,6 +424,7 @@ class InPagePlayer(
         val portraitFull = isFull && frame.height > frame.width
         val small = !isFull
         btnBack.visibility = if (isFull) View.VISIBLE else View.GONE
+        btnClose.visibility = if (isFull) View.GONE else View.VISIBLE
         titleView.visibility = if (isFull) View.VISIBLE else View.INVISIBLE
         clockView.visibility = if (isFull) View.VISIBLE else View.GONE
         btnLock.visibility = if (isFull) View.VISIBLE else View.GONE
@@ -427,7 +442,9 @@ class InPagePlayer(
         val bpad = if (small) 8 else 9
         resize(btnMini, bs, bpad); resize(btnDl, bs, bpad); resize(btnFs, bs, bpad)
         resize(btnMore, if (small) 36 else 40, if (small) 8 else 9)
+        resize(btnClose, 36, 9)
         resize(btnBoost, if (small) 36 else 42, if (small) 8 else 9)
+        btnSpeed.textSize = if (small) 13f else 15f
         tCur.textSize = if (small) 12f else 13f
         tDur.textSize = if (small) 12f else 13f
         seek.layoutParams = seek.layoutParams.apply { height = px(if (small) 28 else 30) }
@@ -442,7 +459,7 @@ class InPagePlayer(
             sideCol.addView(btnMini); sideCol.addView(btnDl)
             bottomRow.addView(btnSpeed); bottomRow.addView(btnFs)
         } else {
-            if (isFull) bottomRow.addView(btnSpeed)
+            bottomRow.addView(btnSpeed)
             bottomRow.addView(btnMini); bottomRow.addView(btnDl); bottomRow.addView(btnFs)
         }
         sideCol.visibility = if (portraitFull) View.VISIBLE else View.GONE
@@ -667,8 +684,10 @@ class InPagePlayer(
         pm.menu.add(0, 2, 2, "Audio track")
         pm.menu.add(0, 3, 3, "Subtitles")
         pm.menu.add(0, 4, 4, "Playback speed")
-        pm.menu.add(0, 5, 5, "Copy video link")
-        pm.menu.add(0, 6, 6, "Open in full player")
+        pm.menu.add(0, 5, 5, "Screen size: ${resizeNames[resizeIdx]}")
+        pm.menu.add(0, 6, 6, "Copy video link")
+        pm.menu.add(0, 7, 7, "Open in full player")
+        pm.menu.add(0, 8, 8, "Use website's player")
         pm.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> showQualityMenu(v)
@@ -676,10 +695,16 @@ class InPagePlayer(
                 3 -> showTrackMenu(v, C.TRACK_TYPE_TEXT, "This video has no subtitles")
                 4 -> showSpeedMenu(v)
                 5 -> {
+                    resizeIdx = (resizeIdx + 1) % resizeModes.size
+                    view.resizeMode = resizeModes[resizeIdx]
+                    bubble("Screen: ${resizeNames[resizeIdx]}")
+                }
+                6 -> {
                     (act.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("video", url))
                     bubble("Link copied")
                 }
-                6 -> { val pos = player?.currentPosition ?: 0L; exitFullQuiet(); onFullscreen(pos) }
+                7 -> { val pos = player?.currentPosition ?: 0L; exitFullQuiet(); onFullscreen(pos) }
+                8 -> close(true, byUser = true)
             }
             true
         }
@@ -944,6 +969,31 @@ class InPagePlayer(
     }
 
     fun position(): Long = player?.currentPosition ?: 0L
+
+    fun playState(): PlayState? {
+        val p = player ?: return null
+        return PlayState(
+            playing = p.isPlaying,
+            posMs = p.currentPosition.coerceAtLeast(0L),
+            durMs = durationMs(),
+            rate = speed,
+            title = tab.title.ifBlank { "Video" },
+            artist = Uri.parse(tab.url).host ?: "",
+            art = "",
+            hasNext = true,
+            hasPrev = true,
+            hasMedia = true
+        )
+    }
+
+    fun toggleFromService() = togglePlay()
+    fun pauseFromService() { player?.pause() }
+    fun seekFromService(ms: Long) { player?.seekTo(ms.coerceAtLeast(0L)) }
+    fun stepFromService(deltaMs: Long) {
+        val p = player ?: return
+        val dur = durationMs().takeIf { it > 0 } ?: Long.MAX_VALUE
+        p.seekTo((p.currentPosition + deltaMs).coerceIn(0L, dur))
+    }
 
     /** The app went to the background / the screen turned off: stop the picture (sound only continues with Background play). */
     fun onHostPause() {

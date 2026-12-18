@@ -220,12 +220,12 @@
             app:summary="When a website video goes full screen, open it in PJ Player instead (plain MP4 / HLS and most embedded players; YouTube and protected sites keep their own full screen)"
             app:title="Full screen opens PJ Player" />
         <SwitchPreferenceCompat
-            app:defaultValue="false"
+            app:defaultValue="true"
             app:icon="@drawable/ic_movie"
             app:key="in_page_player"
             app:singleLineTitle="false"
-            app:summary="Instead of the website's video player, PJ Player is drawn on top of the video inside the same page (not for YouTube and protected sites)"
-            app:title="Replace the website's player with PJ Player" />
+            app:summary="Instead of the website's video player, the built-in UC-style player is drawn over the video inside the page (not for YouTube and protected sites)"
+            app:title="Replace the website's player with In-Page Player" />
         <SwitchPreferenceCompat
             app:defaultValue="true"
             app:icon="@drawable/ic_pip"
