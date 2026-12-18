@@ -1,0 +1,15 @@
+# Gradle / Android Studio
+.gradle/
+build/
+/captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+*.iml
+.idea/
+.DS_Store
+# keep the Gradle wrapper (gradlew, gradlew.bat and gradle/wrapper/gradle-wrapper.jar) in the repository
+!gradle/wrapper/gradle-wrapper.jar
+# signing material must never be committed
+*.jks
+*.keystore

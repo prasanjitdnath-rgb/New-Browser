@@ -1,0 +1,8 @@
+<resources>
+    <color name="bar_bg">#18191C</color>
+    <color name="bottom_bar_bg">#141518</color>
+    <color name="urlbar_bg">#26282E</color>
+    <color name="menu_bg">#212328</color>
+    <color name="menu_circle">#2D3038</color>
+    <color name="divider">#28FFFFFF</color>
+</resources>

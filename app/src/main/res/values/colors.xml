@@ -1,0 +1,14 @@
+<resources>
+    <color name="pj_blue">#1E9BE0</color>
+    <color name="uc_blue">#0B74E5</color>
+    <color name="uc_orange">#FF6A00</color>
+    <color name="uc_incognito">#6E56CF</color>
+    <color name="pj_navy">#0B1F5C</color>
+    <color name="bar_bg">#FFFFFF</color>
+    <color name="bottom_bar_bg">#F7F9FC</color>
+    <color name="urlbar_bg">#EEF2F6</color>
+    <color name="ic_launcher_background">#F0F0F0</color>
+    <color name="menu_bg">#FFFFFF</color>
+    <color name="menu_circle">#F1F4F9</color>
+    <color name="divider">#1A000000</color>
+</resources>
